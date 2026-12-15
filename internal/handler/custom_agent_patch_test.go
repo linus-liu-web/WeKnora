@@ -276,6 +276,17 @@ func TestPatchAgentSkillsFailClosedWithoutLister(t *testing.T) {
 	assert.Zero(t, repo.writes)
 }
 
+// Authoring is governed by the creator-or-admin guard, not by the usage
+// allowlist. A restricted agent's editor must still be able to patch it.
+func TestPatchAgentAllowsAuthoringARestrictedAgent(t *testing.T) {
+	repo := &agentAvatarRepository{agent: patchTestAgent()}
+	repo.agent.UseAccess = &types.AgentUseAccess{Mode: "restricted"}
+	rec := servePatch(t, repo, `{"name":"Helpdesk"}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Equal(t, 1, repo.writes)
+	assert.Equal(t, "Helpdesk", repo.agent.Name)
+}
+
 // The assistant's partial update must persist the same rerank setting as the
 // editor, without erasing it when a later tool call changes another field.
 func TestPatchAgentRerankModel(t *testing.T) {

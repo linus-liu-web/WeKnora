@@ -35,6 +35,10 @@ func TestAgentUseAccessRestrictsMembersAndSyntheticPrincipals(t *testing.T) {
 			name: "embed is not member", role: types.TenantRoleViewer, userID: "embed_visitor:7:v",
 			policy: &types.AgentUseAccess{Mode: "restricted", Roles: []types.TenantRole{types.TenantRoleViewer}},
 		},
+		{
+			name: "im synthetic user is not member", role: types.TenantRoleViewer, userID: "system-7",
+			policy: &types.AgentUseAccess{Mode: "restricted", Roles: []types.TenantRole{types.TenantRoleViewer}},
+		},
 		{name: "admin", role: types.TenantRoleAdmin, policy: &types.AgentUseAccess{Mode: "restricted"}, want: true},
 		{
 			name: "invalid mode", role: types.TenantRoleViewer, userID: user,
@@ -63,4 +67,13 @@ func TestAgentUseAccessRejectsCompatibilityAdmin(t *testing.T) {
 	agent := &types.CustomAgent{TenantID: 7, UseAccess: &types.AgentUseAccess{Mode: "restricted"}}
 	require.False(t, CanUseAgent(ctx, agent))
 	require.True(t, CanUseAgent(types.WithTenantAPIKeyScope(ctx, types.TenantAPIKeyScope{FullAccess: true}), agent))
+}
+
+func TestAgentUseAccessAppliesOnlyWithinTheAgentsWorkspace(t *testing.T) {
+	// Recipients of an organization share are authorized by the share itself;
+	// the source workspace's usage allowlist does not reach them.
+	ctx := types.WithCaller(context.Background(), types.Caller{TenantID: 8, UserID: "not-a-uuid", Role: types.TenantRoleViewer})
+	agent := &types.CustomAgent{TenantID: 7, UseAccess: &types.AgentUseAccess{Mode: "restricted"}}
+	require.True(t, CanUseAgent(ctx, agent))
+	require.False(t, CanUseAgent(ctx, nil))
 }

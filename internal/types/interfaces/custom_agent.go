@@ -30,6 +30,13 @@ type CustomAgentService interface {
 	//   - Possible errors such as not existing, insufficient permissions, etc.
 	GetAgentByID(ctx context.Context, id string) (*types.CustomAgent, error)
 
+	// GetAgentByIDForAuthoring loads an agent for ownership and authoring
+	// decisions WITHOUT applying its usage allowlist. Authoring permission is
+	// governed by the creator-or-admin rule, not by who may use the agent, so
+	// callers that only need CreatedBy/tenant/IsBuiltin must use this method.
+	// Never use it to run an agent or to return it to a caller who may not use it.
+	GetAgentByIDForAuthoring(ctx context.Context, id string) (*types.CustomAgent, error)
+
 	// GetAgentByIDAndTenant retrieves agent by ID and tenant (for shared agents; skips built-in resolution)
 	GetAgentByIDAndTenant(ctx context.Context, id string, tenantID uint64) (*types.CustomAgent, error)
 

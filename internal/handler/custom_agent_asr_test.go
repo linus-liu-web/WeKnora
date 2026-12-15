@@ -51,6 +51,13 @@ func (s *asrAgentService) GetAgentByID(context.Context, string) (*types.CustomAg
 	return s.existing, nil
 }
 
+func (s *asrAgentService) GetAgentByIDForAuthoring(context.Context, string) (*types.CustomAgent, error) {
+	if s.existing == nil {
+		return nil, service.ErrAgentNotFound
+	}
+	return s.existing, nil
+}
+
 func (s *asrAgentService) CreateAgent(_ context.Context, agent *types.CustomAgent) (*types.CustomAgent, error) {
 	s.created = agent
 	return agent, nil

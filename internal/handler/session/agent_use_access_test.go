@@ -25,23 +25,26 @@ func (useAccessSessions) GetOwnedSession(context.Context, string) (*types.Sessio
 func TestAgentUseAccessRejectsExplicitAndLegacyDefaultQAWithoutGeneration(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	for _, endpoint := range []string{"knowledge-chat", "agent-chat"} {
-		for _, agentID := range []string{"", "restricted"} {
-			t.Run(endpoint+"/"+agentID, func(t *testing.T) {
-				h := &Handler{
-					sessionService:     useAccessSessions{},
-					customAgentService: &resolveOwnAgentStub{err: service.ErrAgentNotFound},
-				}
-				r := gin.New()
-				r.Use(middleware.ErrorHandler())
-				r.POST("/knowledge-chat/:session_id", h.KnowledgeQA)
-				r.POST("/agent-chat/:session_id", h.AgentQA)
-				body := fmt.Sprintf(`{"query":"Hello","agent_id":%q}`, agentID)
-				req := httptest.NewRequest(http.MethodPost, "/"+endpoint+"/s", strings.NewReader(body))
-				req.Header.Set("Content-Type", "application/json")
-				w := httptest.NewRecorder()
-				r.ServeHTTP(w, req)
-				require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
-			})
+		for _, agentID := range []string{"", "restricted", "builtin-quick-answer"} {
+			for _, lookupErr := range []error{service.ErrAgentNotFound, service.ErrAgentUseDenied} {
+				name := endpoint + "/" + agentID + "/" + lookupErr.Error()
+				t.Run(name, func(t *testing.T) {
+					h := &Handler{
+						sessionService:     useAccessSessions{},
+						customAgentService: &resolveOwnAgentStub{err: lookupErr},
+					}
+					r := gin.New()
+					r.Use(middleware.ErrorHandler())
+					r.POST("/knowledge-chat/:session_id", h.KnowledgeQA)
+					r.POST("/agent-chat/:session_id", h.AgentQA)
+					body := fmt.Sprintf(`{"query":"Hello","agent_id":%q}`, agentID)
+					req := httptest.NewRequest(http.MethodPost, "/"+endpoint+"/s", strings.NewReader(body))
+					req.Header.Set("Content-Type", "application/json")
+					w := httptest.NewRecorder()
+					r.ServeHTTP(w, req)
+					require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
+				})
+			}
 		}
 	}
 }

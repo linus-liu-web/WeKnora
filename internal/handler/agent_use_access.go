@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"errors"
 	"net/http"
 
 	"github.com/Tencent/WeKnora/internal/application/service"
@@ -31,7 +30,7 @@ func (h *CustomAgentHandler) GetAgentUseAccess(c *gin.Context) {
 		return
 	}
 	agent, err := h.service.GetAgentByID(c.Request.Context(), c.Param("id"))
-	if errors.Is(err, service.ErrAgentNotFound) {
+	if service.IsAgentNotFound(err) {
 		_ = c.Error(apperrors.NewNotFoundError("agent not found"))
 		return
 	}
@@ -69,7 +68,7 @@ func (h *CustomAgentHandler) SetAgentUseAccess(c *gin.Context) {
 		return
 	}
 	if err := h.service.SetAgentUseAccess(c.Request.Context(), c.Param("id"), &policy); err != nil {
-		if errors.Is(err, service.ErrAgentNotFound) {
+		if service.IsAgentNotFound(err) {
 			_ = c.Error(apperrors.NewNotFoundError("agent not found"))
 		} else {
 			_ = c.Error(err)

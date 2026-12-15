@@ -35,7 +35,7 @@ func (s *customAgentService) SetAgentUseAccess(ctx context.Context, id string, p
 
 func usableAgent(ctx context.Context, agent *types.CustomAgent) (*types.CustomAgent, error) {
 	if !access.CanUseAgent(ctx, agent) {
-		return nil, ErrAgentNotFound
+		return nil, ErrAgentUseDenied
 	}
 	return agent, nil
 }

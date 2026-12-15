@@ -201,6 +201,25 @@ func TestResolveAgent_PrefersOwnAgentOverSameIDShareWithoutSourceSelector(t *tes
 	require.False(t, sharedReadOnly)
 }
 
+// A local agent the caller may not use must not be replaced by an
+// organization share that happens to carry the same ID. The share is a
+// different agent, and the caller explicitly selected the hidden local one.
+func TestResolveAgent_DoesNotFallBackToSameIDShareWhenUseDenied(t *testing.T) {
+	c, ctx := newResolveAgentTestContext(7)
+	h := &Handler{
+		agentShareService: &resolveAgentShareStub{
+			agent: &types.CustomAgent{ID: "3f0c2d9e-restricted", TenantID: 84, Name: "Shared"},
+		},
+		customAgentService: &resolveOwnAgentStub{err: service.ErrAgentUseDenied},
+	}
+
+	agent, effectiveTenantID, sharedReadOnly := h.resolveAgent(ctx, c, "3f0c2d9e-restricted", 0)
+
+	require.Nil(t, agent)
+	require.Equal(t, uint64(0), effectiveTenantID)
+	require.False(t, sharedReadOnly)
+}
+
 // A shared agent without the source selector (e.g. a restored selection) still
 // resolves when the caller has no agent of that ID.
 func TestResolveAgent_UsesShareWhenNoOwnAgentMatches(t *testing.T) {

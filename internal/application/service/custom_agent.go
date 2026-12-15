@@ -22,7 +22,22 @@ var (
 	ErrCannotModifyBuiltin = errors.New("cannot modify built-in agent basic info")
 	ErrCannotDeleteBuiltin = errors.New("cannot delete built-in agent")
 	ErrAgentNameRequired   = errors.New("agent name is required")
+	// ErrAgentUseDenied reports an agent that exists but whose usage allowlist
+	// excludes the caller (or whose principal cannot be granted access, e.g.
+	// embed/IM/scoped-key machine identities). It stays distinct from
+	// ErrAgentNotFound so request routing can fail closed instead of silently
+	// substituting another agent — an organization share carrying the same ID
+	// is still a different agent — while HTTP handlers map both sentinels to
+	// 404 so the policy itself is never disclosed.
+	ErrAgentUseDenied = errors.New("agent use not allowed")
 )
+
+// IsAgentNotFound reports errors answered as "agent not found": an agent that
+// does not exist and one hidden by its usage allowlist. Handlers use it to keep
+// hidden agents indistinguishable from missing ones.
+func IsAgentNotFound(err error) bool {
+	return errors.Is(err, ErrAgentNotFound) || errors.Is(err, ErrAgentUseDenied)
+}
 
 const (
 	// suggestionDefaultLimit is the fallback count when neither the caller nor
@@ -125,8 +140,21 @@ func (s *customAgentService) CreateAgent(ctx context.Context, agent *types.Custo
 	return agent, nil
 }
 
-// GetAgentByID retrieves an agent by its ID (including built-in agents)
+// GetAgentByID retrieves an agent by its ID (including built-in agents) and
+// enforces the agent's usage allowlist for the caller.
 func (s *customAgentService) GetAgentByID(ctx context.Context, id string) (*types.CustomAgent, error) {
+	return s.getAgentByID(ctx, id, true)
+}
+
+// GetAgentByIDForAuthoring retrieves an agent by its ID without applying the
+// usage allowlist. See interfaces.CustomAgentService for when this is allowed.
+func (s *customAgentService) GetAgentByIDForAuthoring(ctx context.Context, id string) (*types.CustomAgent, error) {
+	return s.getAgentByID(ctx, id, false)
+}
+
+func (s *customAgentService) getAgentByID(
+	ctx context.Context, id string, enforceUseAccess bool,
+) (*types.CustomAgent, error) {
 	if id == "" {
 		logger.Error(ctx, "Agent ID is empty")
 		return nil, errors.New("agent ID cannot be empty")
@@ -138,6 +166,13 @@ func (s *customAgentService) GetAgentByID(ctx context.Context, id string) (*type
 		return nil, ErrInvalidTenantID
 	}
 
+	finish := func(agent *types.CustomAgent) (*types.CustomAgent, error) {
+		if !enforceUseAccess {
+			return agent, nil
+		}
+		return usableAgent(ctx, agent)
+	}
+
 	// Check if it's a built-in agent using the registry
 	if types.IsBuiltinAgentID(id) {
 		// Try to get from database first (for customized config)
@@ -146,14 +181,14 @@ func (s *customAgentService) GetAgentByID(ctx context.Context, id string) (*type
 			// Found in database, overlay locale-specific name/description/avatar
 			agent.EnsureDefaults()
 			types.ApplyBuiltinAgentLocalization(ctx, agent)
-			return usableAgent(ctx, agent)
+			return finish(agent)
 		}
 		if !errors.Is(err, repository.ErrCustomAgentNotFound) {
 			return nil, err
 		}
 		// Not in database, return default built-in agent from registry (i18n-aware)
 		if builtinAgent := types.GetBuiltinAgentWithContext(ctx, id, tenantID); builtinAgent != nil {
-			return usableAgent(ctx, builtinAgent)
+			return finish(builtinAgent)
 		}
 	}
 
@@ -170,7 +205,7 @@ func (s *customAgentService) GetAgentByID(ctx context.Context, id string) (*type
 	}
 
 	agent.EnsureDefaults()
-	return usableAgent(ctx, agent)
+	return finish(agent)
 }
 
 // GetAgentByIDAndTenant retrieves an agent by ID and tenant (for shared agents; does not resolve built-in)

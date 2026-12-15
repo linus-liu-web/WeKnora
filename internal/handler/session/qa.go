@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
@@ -703,6 +704,15 @@ func (h *Handler) resolveAgent(
 			return agent, 0, false
 		}
 		ownErr = err
+		// A local agent the caller may not use is not the same as a missing
+		// one. Never fall through to an organization share that happens to
+		// carry the same ID: the caller explicitly selected a hidden agent,
+		// and a share of another workspace's agent is a different agent.
+		if stderrors.Is(err, service.ErrAgentUseDenied) {
+			logger.Warnf(ctx, "Agent use denied for agent ID: %s; refusing to resolve a shared agent",
+				secutils.SanitizeForLog(agentID))
+			return nil, 0, false
+		}
 	}
 
 	var shareErr error

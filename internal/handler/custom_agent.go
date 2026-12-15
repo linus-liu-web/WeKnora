@@ -352,7 +352,7 @@ func (h *CustomAgentHandler) GetAgent(c *gin.Context) {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"agent_id": id,
 		})
-		if err == service.ErrAgentNotFound {
+		if service.IsAgentNotFound(err) {
 			c.Error(errors.NewNotFoundError("Agent not found"))
 			return
 		}
@@ -583,10 +583,14 @@ func (h *CustomAgentHandler) PatchAgent(c *gin.Context) {
 		_ = c.Error(errors.NewBadRequestError("selection mode must be all, selected or none"))
 		return
 	}
-	existing, err := h.service.GetAgentByID(ctx, id)
+	// Authoring path: editing is governed by the creator-or-admin guard
+	// (OwnedAgentOrAdmin), not by the usage allowlist, so load the agent
+	// without the usage filter. Using GetAgentByID here hid a restricted
+	// agent from its own creator and answered 404.
+	existing, err := h.service.GetAgentByIDForAuthoring(ctx, id)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"agent_id": id})
-		if err == service.ErrAgentNotFound {
+		if service.IsAgentNotFound(err) {
 			_ = c.Error(errors.NewNotFoundError("Agent not found"))
 			return
 		}
@@ -682,10 +686,14 @@ func (h *CustomAgentHandler) saveAgentUpdate(c *gin.Context, id string, req Upda
 		return
 	}
 	// Names already stored are kept, so the stored list is needed first.
-	existing, err := h.service.GetAgentByID(ctx, id)
+	// Authoring path: editing is governed by the creator-or-admin guard
+	// (OwnedAgentOrAdmin), not by the usage allowlist, so load the agent
+	// without the usage filter. Using GetAgentByID here hid a restricted
+	// agent from its own creator and answered 404.
+	existing, err := h.service.GetAgentByIDForAuthoring(ctx, id)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"agent_id": id})
-		if err == service.ErrAgentNotFound {
+		if service.IsAgentNotFound(err) {
 			_ = c.Error(errors.NewNotFoundError("Agent not found"))
 			return
 		}
@@ -874,10 +882,9 @@ func (h *CustomAgentHandler) CopyAgent(c *gin.Context) {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"agent_id": id,
 		})
-		switch err {
-		case service.ErrAgentNotFound:
+		if service.IsAgentNotFound(err) {
 			c.Error(errors.NewNotFoundError("Agent not found"))
-		default:
+		} else {
 			// Reached only after the typed sentinels and *errors.AppError above, so
 			// whatever lands here is a raw repository/driver error. Its text
 			// (SQLSTATE, column names) must not reach the client; the full detail
@@ -897,10 +904,9 @@ func (h *CustomAgentHandler) CopyAgent(c *gin.Context) {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"agent_id": id,
 		})
-		switch err {
-		case service.ErrAgentNotFound:
+		if service.IsAgentNotFound(err) {
 			c.Error(errors.NewNotFoundError("Agent not found"))
-		default:
+		} else {
 			// Reached only after the typed sentinels and *errors.AppError above, so
 			// whatever lands here is a raw repository/driver error. Its text
 			// (SQLSTATE, column names) must not reach the client; the full detail
@@ -1053,7 +1059,7 @@ func (h *CustomAgentHandler) GetSuggestedQuestions(c *gin.Context) {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"agent_id": id,
 		})
-		if err == service.ErrAgentNotFound {
+		if service.IsAgentNotFound(err) {
 			c.Error(errors.NewNotFoundError("Agent not found"))
 			return
 		}
