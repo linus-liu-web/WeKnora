@@ -198,7 +198,7 @@ v0.8.3 新增的 `model_catalog_configs` 保存部署级管理员覆盖（单行
 
 | 表 | 用途 | 关键字段 |
 | --- | --- | --- |
-| `custom_agents` | 自定义 Agent | **复合主键 (`id`,`tenant_id`)**、`name`、`is_builtin`、`created_by`（FK→users）、`runnable_by_viewer`、`config`（JSONB：模式/模型/工具/知识范围） |
+| `custom_agents` | 自定义 Agent | **复合主键 (`id`,`tenant_id`)**、`name`、`is_builtin`、`created_by`（FK→users）、`runnable_by_viewer`、`config`（JSONB：模式/模型/工具/知识范围）、`use_access`（000145，JSONB 使用权限白名单；NULL 表示空间内默认可用，与配置保存互不覆盖） |
 | `mcp_services` | MCP 服务配置 | `id`、`tenant_id`、`name`、`enabled`、`transport_type`（stdio/sse/…）、`url`/`headers`/`auth_config`/`advanced_config`/`stdio_config`/`env_vars`（JSONB）、`is_builtin`、`usage_instructions`（本地维护的使用说明，000092） |
 | `mcp_metadata` | MCP 工具目录快照（000092） | PK（`tenant_id`,`service_id`,`principal`），静态认证时 `principal` 为空串、OAuth 服务按用户主体分行；`config_fingerprint`、`tools`（JSONB）、`instructions`、`server_name`/`server_version`/`server_description`、`synced_at`；随服务删除级联 |
 | `mcp_endpoints` | 空间对外发布的 MCP 端点（000102） | `tenant_id`、`name`/`description`、`enabled`、`token_hash`（Bearer token 的 SHA-256，未删除行唯一，明文只显示一次）/`token_hint`、`knowledge_base_ids`（JSONB，空数组表示全部知识库）、`tools`（JSONB 白名单）、`default_agent_id`、`rate_limit_per_minute`（默认 60）、`last_used_at` |

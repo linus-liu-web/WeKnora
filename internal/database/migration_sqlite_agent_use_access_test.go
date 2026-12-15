@@ -8,9 +8,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// Migration 000059 adds custom_agents.use_access after the SQLite schema
+// reached 000058 (session_secrets). Starting from 58 isolates this migration
+// and pins its version so a later renumbering cannot silently collide.
 func TestSQLiteAgentUseAccessUpgradePreservesExistingRows(t *testing.T) {
 	root := sqliteRepoRoot(t)
-	chdirAndRestore(t, copySQLiteMigrationsThrough(t, root, 55))
+	chdirAndRestore(t, copySQLiteMigrationsThrough(t, root, 58))
 	path := filepath.Join(t.TempDir(), "policy.db")
 	opts := MigrationOptions{SQLiteDBPath: path}
 	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
@@ -20,6 +23,9 @@ func TestSQLiteAgentUseAccessUpgradePreservesExistingRows(t *testing.T) {
 
 	chdirAndRestore(t, root)
 	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
+	version, dirty := sqliteMigrationState(t, db)
+	require.Equal(t, 59, version)
+	require.False(t, dirty)
 	var policy sql.NullString
 	var name string
 	require.NoError(t,
