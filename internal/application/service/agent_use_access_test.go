@@ -69,6 +69,21 @@ func TestAgentUseAccessFiltersListDetailsAndObservesRevocation(t *testing.T) {
 	require.ErrorIs(t, err, ErrAgentUseDenied, "the next request observes revocation")
 }
 
+func TestAgentUseAccessCoversSuggestionAndCopyEntries(t *testing.T) {
+	const user = "11111111-1111-4111-8111-111111111111"
+	ctx := types.WithCaller(context.Background(), types.Caller{TenantID: 7, UserID: user, Role: types.TenantRoleViewer})
+	ctx = context.WithValue(ctx, types.TenantIDContextKey, uint64(7))
+	r := &useAccessAgentRepo{agent: &types.CustomAgent{
+		ID: "restricted", TenantID: 7,
+		UseAccess: &types.AgentUseAccess{Mode: "restricted"},
+	}}
+	svc := &customAgentService{repo: r}
+	_, err := svc.GetSuggestedQuestions(ctx, "restricted", nil, nil, nil, 0)
+	require.ErrorIs(t, err, ErrAgentUseDenied)
+	_, err = svc.CopyAgent(ctx, "restricted")
+	require.ErrorIs(t, err, ErrAgentUseDenied)
+}
+
 func TestAgentUseAccessAuthoringLookupSkipsAllowlist(t *testing.T) {
 	const user = "11111111-1111-4111-8111-111111111111"
 	ctx := types.WithCaller(context.Background(), types.Caller{TenantID: 7, UserID: user, Role: types.TenantRoleViewer})
@@ -159,4 +174,13 @@ func TestAgentUseAccessRepositoryErrorsAreNotSwallowed(t *testing.T) {
 	r = &useAccessAgentRepo{listErr: failure}
 	_, err := (&customAgentService{repo: r}).ListAgents(ctx)
 	require.ErrorIs(t, err, failure)
+}
+
+func TestAgentUseAccessLookupFailureIsNotDisguisedAsNotFound(t *testing.T) {
+	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(7))
+	failure := errors.New("database unavailable")
+	svc := &customAgentService{repo: &useAccessAgentRepo{err: failure}}
+	_, err := svc.GetAgentByID(ctx, "custom-agent")
+	require.ErrorIs(t, err, failure)
+	require.False(t, IsAgentNotFound(err), "a database failure must not be disguised as a missing agent")
 }
