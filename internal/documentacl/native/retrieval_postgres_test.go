@@ -80,6 +80,9 @@ func TestAssembledPostgresVectorAndBM25(t *testing.T) {
 		"INSERT INTO users (id) VALUES ('native-user')",
 		"CREATE SCHEMA acl_native_retrieval",
 		"SET LOCAL search_path = acl_native_retrieval, public",
+		// The production retriever only ranks live chunks, so the fixture needs
+		// the chunk rows those index entries belong to.
+		`CREATE TABLE chunks (id text PRIMARY KEY, deleted_at timestamptz)`,
 		`CREATE TABLE embeddings (id serial PRIMARY KEY, source_id text NOT NULL, source_type int NOT NULL, chunk_id ` +
 			`text, knowledge_id text, knowledge_base_id ` +
 			`text, tag_id text, content text, dimension int, embedding halfvec(3), is_enabled boolean)`,
@@ -92,6 +95,7 @@ func TestAssembledPostgresVectorAndBM25(t *testing.T) {
 			`content,dimension,embedding,is_enabled)
 		 SELECT 'dense-' || n,0,'dense-' || n,'native-secret','native-kb','excluded fixture',3,'[1,0,0]',true
 		 FROM generate_series(1,1000) n`,
+		`INSERT INTO chunks(id) SELECT DISTINCT chunk_id FROM embeddings WHERE chunk_id IS NOT NULL`,
 		`CREATE INDEX idx_embeddings_embedding_3 ` +
 			`ON embeddings USING hnsw ((embedding::halfvec(3)) halfvec_cosine_ops) WHERE dimension=3`,
 		`ANALYZE embeddings`,
@@ -222,6 +226,7 @@ func TestAssembledPostgresVectorAndBM25(t *testing.T) {
 	// cannot enumerate all candidates. Only one inherited document has a vector.
 	if err := tx.Exec(`INSERT INTO knowledges (id,tenant_id,knowledge_base_id)
 		SELECT 'native-inherited-' || n,1,'native-kb' FROM generate_series(1,300) n;
+		INSERT INTO chunks(id) VALUES ('i');
 		INSERT INTO embeddings(source_id,source_type,chunk_id,knowledge_id,knowledge_base_id,` +
 		`content,dimension,embedding,is_enabled)
 		VALUES ('inherited',0,'i','native-inherited-300','native-kb','ubuntu inherited fixture',` +
