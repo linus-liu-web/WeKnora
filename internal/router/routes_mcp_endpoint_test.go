@@ -114,7 +114,7 @@ func TestPublishedMCPRouteProtocolAndAuthorization(t *testing.T) {
 	db, err = aclstore.ForNativeSQLite(db)
 	require.NoError(t, err)
 	srv := mcpserver.NewServer(&protocolKBService{}, nil, nil, &protocolWikiService{}, nil, nil, nil, nil,
-		nil, nil, db, nil, nil, nil, nil, nil)
+		nil, nil, db, nil, nil, nil, nil, nil, nil)
 	r := NewRouter(RouterParams{
 		Config: &config.Config{Tenant: &config.TenantConfig{}}, SystemHandler: &handler.SystemHandler{},
 		MCPServer: srv, MCPEndpointService: &protocolEndpointService{}, TenantService: &protocolTenantService{},

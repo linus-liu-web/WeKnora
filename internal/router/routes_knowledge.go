@@ -466,7 +466,7 @@ func RegisterKnowledgeBaseActivityRoutes(r *gin.RouterGroup, auditHandler *handl
 		return
 	}
 	r.GET("/knowledge-bases/:id/activity",
-		g.KBContentWrite("id"), g.KBAccessRead("id"), auditHandler.ListKnowledgeBaseActivity)
+		g.OwnedKBOrAdmin(), g.KBAccessRead("id"), auditHandler.ListKnowledgeBaseActivity)
 }
 
 // RegisterKnowledgeTagRoutes 注册知识库标签相关路由。

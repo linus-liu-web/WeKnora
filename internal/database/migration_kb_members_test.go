@@ -25,7 +25,7 @@ const (
 // partial unique index semantics, then proves down/up keeps existing rows.
 func TestSQLiteKBMembersMigrationRoundTrip(t *testing.T) {
 	root := sqliteRepoRoot(t)
-	legacyRoot := copySQLiteMigrationsExcept(t, root, kbMembersSQLiteVersion)
+	legacyRoot := copySQLiteMigrationsThrough(t, root, kbMembersSQLiteBaseVersion)
 	dbPath := filepath.Join(t.TempDir(), "kb-members.db")
 	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{
 		SQLiteDBPath:  dbPath,
@@ -77,7 +77,7 @@ func TestSQLiteKBMembersMigrationRoundTrip(t *testing.T) {
 	require.Zero(t, members, "up creates an empty kb_members table")
 }
 
-// TestPostgresKBMembersMigrationRoundTrip runs the versioned 000144 SQL against
+// TestPostgresKBMembersMigrationRoundTrip runs the versioned 000145 SQL against
 // an isolated PostgreSQL schema. Skipped unless a disposable DSN is provided.
 func TestPostgresKBMembersMigrationRoundTrip(t *testing.T) {
 	dsn := os.Getenv("WEKNORA_MIGRATION_TEST_POSTGRES_DSN")
@@ -239,37 +239,6 @@ func assertPostgresKBMembersMemberSemantics(t *testing.T, db *sql.DB) {
 	).Scan(&total, &active))
 	require.Equal(t, 2, total)
 	require.Equal(t, 1, active)
-}
-
-// copySQLiteMigrationsExcept copies every SQLite migration file except the
-// given version into a temporary repo root, so a test can start from the
-// schema just before that version and exercise the real up/down files later.
-func copySQLiteMigrationsExcept(t *testing.T, repoRoot string, excludedVersion int) string {
-	t.Helper()
-	dest := t.TempDir()
-	srcDir := filepath.Join(repoRoot, "migrations", "sqlite")
-	destDir := filepath.Join(dest, "migrations", "sqlite")
-	require.NoError(t, os.MkdirAll(destDir, 0o755))
-	entries, err := os.ReadDir(srcDir)
-	require.NoError(t, err)
-	copied := 0
-	for _, entry := range entries {
-		name := entry.Name()
-		if entry.IsDir() {
-			continue
-		}
-		version, parseErr := sqliteMigrationFileVersion(name)
-		require.NoError(t, parseErr, "sqlite migration filename %s", name)
-		if version == excludedVersion {
-			continue
-		}
-		data, readErr := os.ReadFile(filepath.Join(srcDir, name))
-		require.NoError(t, readErr)
-		require.NoError(t, os.WriteFile(filepath.Join(destDir, name), data, 0o600))
-		copied++
-	}
-	require.Greater(t, copied, 0)
-	return dest
 }
 
 // copyKBMembersMigrationFiles adds the new SQLite up/down files to a temp root.

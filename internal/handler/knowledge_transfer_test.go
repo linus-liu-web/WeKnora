@@ -36,9 +36,35 @@ func (*transferHandlerKnowledge) GetKnowledgeByID(_ context.Context, id string) 
 	}, nil
 }
 
+
+// allowBatchDocumentACL mirrors the route-level document ACL batch guard for
+// handler tests that exercise native/KB-ACL transfer admission without a
+// document ACL store. Document ACL restrictions have their own dedicated tests.
+type allowBatchDocumentACL struct{}
+
+func (allowBatchDocumentACL) Check(context.Context, string, string) (bool, error) {
+	return true, nil
+}
+
+func (allowBatchDocumentACL) CheckTransfer(context.Context, string, string) (bool, error) {
+	return true, nil
+}
+
+func (allowBatchDocumentACL) CheckKnowledgeBaseTransfer(context.Context, string) (bool, error) {
+	return true, nil
+}
+
+func (allowBatchDocumentACL) CheckFolderTransfer(context.Context, string, string) (bool, error) {
+	return true, nil
+}
+
+func allowBatchDocumentACLContext() gin.HandlerFunc {
+	return documentaclnative.NewDocumentGuard(nil, nil, allowBatchDocumentACL{}).BatchContext()
+}
+
 func transferHandlerRouter(scope *types.TenantAPIKeyScope) *gin.Engine {
 	r := gin.New()
-	r.Use(middleware.ErrorHandler(), func(c *gin.Context) {
+	r.Use(middleware.ErrorHandler(), allowBatchDocumentACLContext(), func(c *gin.Context) {
 		ctx := types.WithCaller(
 			c.Request.Context(),
 			types.Caller{TenantID: 7, UserID: "user", Role: types.TenantRoleContributor},

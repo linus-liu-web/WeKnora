@@ -96,7 +96,7 @@ func membershipAgent(mode string, kbIDs ...string) *scopedAgentStub {
 func membershipRouter(h *KnowledgeHandler) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	r.Use(middleware.ErrorHandler(), func(c *gin.Context) {
+	r.Use(middleware.ErrorHandler(), allowBatchDocumentACLContext(), func(c *gin.Context) {
 		ctx := types.WithCaller(c.Request.Context(), types.Caller{
 			TenantID: 1, UserID: "visitor", Role: types.TenantRoleContributor,
 		})
