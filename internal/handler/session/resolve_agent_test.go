@@ -9,6 +9,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -31,44 +32,57 @@ func (s *resolveAgentShareStub) GetSharedAgentForTenant(
 func (s *resolveAgentShareStub) ShareAgent(context.Context, string, string, string, uint64, types.OrgMemberRole) (*types.AgentShare, error) {
 	panic("not implemented")
 }
+
 func (s *resolveAgentShareStub) RemoveShare(context.Context, string, string, uint64) error {
 	panic("not implemented")
 }
+
 func (s *resolveAgentShareStub) ListSharesByAgent(context.Context, string, uint64) ([]*types.AgentShare, error) {
 	panic("not implemented")
 }
+
 func (s *resolveAgentShareStub) ListSharesByOrganization(context.Context, string) ([]*types.AgentShare, error) {
 	panic("not implemented")
 }
+
 func (s *resolveAgentShareStub) ListSharedAgents(context.Context, uint64, types.TenantRole) ([]*types.SharedAgentInfo, error) {
 	panic("not implemented")
 }
+
 func (s *resolveAgentShareStub) ListSharedAgentsInOrganization(context.Context, string, uint64, types.TenantRole) ([]*types.OrganizationSharedAgentItem, error) {
 	panic("not implemented")
 }
+
 func (s *resolveAgentShareStub) ListSharedAgentsInOrganizations(context.Context, []string, uint64, types.TenantRole) (map[string][]*types.OrganizationSharedAgentItem, error) {
 	panic("not implemented")
 }
+
 func (s *resolveAgentShareStub) SetSharedAgentDisabledByMe(context.Context, uint64, string, uint64, bool) error {
 	panic("not implemented")
 }
+
 func (s *resolveAgentShareStub) TenantCanAccessKBViaSomeSharedAgent(context.Context, uint64, types.TenantRole, *types.KnowledgeBase) (bool, error) {
 	panic("not implemented")
 }
+
 func (s *resolveAgentShareStub) GetShare(context.Context, string) (*types.AgentShare, error) {
 	panic("not implemented")
 }
+
 func (s *resolveAgentShareStub) GetShareByAgentAndOrg(context.Context, string, string) (*types.AgentShare, error) {
 	panic("not implemented")
 }
+
 func (s *resolveAgentShareStub) GetShareByAgentIDForTenant(context.Context, uint64, string, uint64) (*types.AgentShare, error) {
 	panic("not implemented")
 }
+
 func (s *resolveAgentShareStub) CountByOrganizations(context.Context, []string) (map[string]int64, error) {
 	panic("not implemented")
 }
 
 type resolveOwnAgentStub struct {
+	interfaces.CustomAgentService
 	agent *types.CustomAgent
 	err   error
 }
@@ -80,26 +94,33 @@ func (s *resolveOwnAgentStub) GetAgentByID(context.Context, string) (*types.Cust
 func (s *resolveOwnAgentStub) CreateAgent(context.Context, *types.CustomAgent) (*types.CustomAgent, error) {
 	panic("not implemented")
 }
+
 func (s *resolveOwnAgentStub) GetAgentByIDAndTenant(context.Context, string, uint64) (*types.CustomAgent, error) {
 	panic("not implemented")
 }
+
 func (s *resolveOwnAgentStub) ListAgents(context.Context) ([]*types.CustomAgent, error) {
 	panic("not implemented")
 }
+
 func (s *resolveOwnAgentStub) UpdateAgent(
 	context.Context, *types.CustomAgent, *string,
 ) (*types.CustomAgent, error) {
 	panic("not implemented")
 }
+
 func (s *resolveOwnAgentStub) DeleteAgent(context.Context, string) error {
 	panic("not implemented")
 }
+
 func (s *resolveOwnAgentStub) CopyAgent(context.Context, string) (*types.CustomAgent, error) {
 	panic("not implemented")
 }
+
 func (s *resolveOwnAgentStub) GetSuggestedQuestions(context.Context, string, []string, []string, []types.TagScope, int) ([]types.SuggestedQuestion, error) {
 	panic("not implemented")
 }
+
 func (s *resolveOwnAgentStub) GetKnowledgeSuggestedQuestions(context.Context, string, []string, []string, []types.TagScope, int) ([]types.SuggestedQuestion, error) {
 	panic("not implemented")
 }
@@ -176,6 +197,25 @@ func TestResolveAgent_PrefersOwnAgentOverSameIDShareWithoutSourceSelector(t *tes
 	agent, effectiveTenantID, sharedReadOnly := h.resolveAgent(ctx, c, "builtin-quick-answer", 0)
 
 	require.Equal(t, localAgent, agent)
+	require.Equal(t, uint64(0), effectiveTenantID)
+	require.False(t, sharedReadOnly)
+}
+
+// A local agent the caller may not use must not be replaced by an
+// organization share that happens to carry the same ID. The share is a
+// different agent, and the caller explicitly selected the hidden local one.
+func TestResolveAgent_DoesNotFallBackToSameIDShareWhenUseDenied(t *testing.T) {
+	c, ctx := newResolveAgentTestContext(7)
+	h := &Handler{
+		agentShareService: &resolveAgentShareStub{
+			agent: &types.CustomAgent{ID: "3f0c2d9e-restricted", TenantID: 84, Name: "Shared"},
+		},
+		customAgentService: &resolveOwnAgentStub{err: service.ErrAgentUseDenied},
+	}
+
+	agent, effectiveTenantID, sharedReadOnly := h.resolveAgent(ctx, c, "3f0c2d9e-restricted", 0)
+
+	require.Nil(t, agent)
 	require.Equal(t, uint64(0), effectiveTenantID)
 	require.False(t, sharedReadOnly)
 }

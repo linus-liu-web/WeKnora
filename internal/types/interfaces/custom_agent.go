@@ -10,6 +10,8 @@ import (
 // CustomAgentService defines the custom agent service interface
 // Provides high-level operations for agent creation, querying, updating, and deletion
 type CustomAgentService interface {
+	// SetAgentUseAccess replaces an agent's usage allowlist as a workspace administrator.
+	SetAgentUseAccess(ctx context.Context, id string, policy *types.AgentUseAccess) error
 	// CreateAgent creates a new custom agent
 	// Parameters:
 	//   - ctx: Context information, carrying request tracking, user identity, etc.
@@ -27,6 +29,13 @@ type CustomAgentService interface {
 	//   - Agent object, if found (including built-in agents)
 	//   - Possible errors such as not existing, insufficient permissions, etc.
 	GetAgentByID(ctx context.Context, id string) (*types.CustomAgent, error)
+
+	// GetAgentByIDForAuthoring loads an agent for ownership and authoring
+	// decisions WITHOUT applying its usage allowlist. Authoring permission is
+	// governed by the creator-or-admin rule, not by who may use the agent, so
+	// callers that only need CreatedBy/tenant/IsBuiltin must use this method.
+	// Never use it to run an agent or to return it to a caller who may not use it.
+	GetAgentByIDForAuthoring(ctx context.Context, id string) (*types.CustomAgent, error)
 
 	// GetAgentByIDAndTenant retrieves agent by ID and tenant (for shared agents; skips built-in resolution)
 	GetAgentByIDAndTenant(ctx context.Context, id string, tenantID uint64) (*types.CustomAgent, error)
@@ -92,6 +101,8 @@ type CustomAgentService interface {
 // CustomAgentRepository defines the custom agent repository interface
 // Responsible for agent data persistence and retrieval
 type CustomAgentRepository interface {
+	// SetAgentUseAccess changes only the policy, materializing a default built-in row when needed.
+	SetAgentUseAccess(ctx context.Context, tenantID uint64, id string, policy *types.AgentUseAccess) error
 	// CreateAgent creates an agent record
 	// Parameters:
 	//   - ctx: Context information

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
@@ -292,9 +293,16 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 	}
 
 	// Get custom agent if agent_id is provided. Backend resolves shared agent from share relation (no client-provided tenant).
+	if request.AgentID == "" && h.customAgentService != nil {
+		// Legacy quick-answer requests may omit agent_id. They still consume
+		// the default agent's budget and must honor its usage restriction.
+		if _, err := h.customAgentService.GetAgentByID(ctx, types.BuiltinQuickAnswerID); err != nil {
+			return nil, nil, errors.NewNotFoundError("Agent not found")
+		}
+	}
 	customAgent, effectiveTenantID, sharedAgentReadOnly := h.resolveAgent(ctx, c, request.AgentID, request.AgentSourceTenantID)
-	if request.AgentSourceTenantID != 0 && customAgent == nil {
-		return nil, nil, errors.NewNotFoundError("Shared agent not found")
+	if (request.AgentID != "" || request.AgentSourceTenantID != 0) && customAgent == nil {
+		return nil, nil, errors.NewNotFoundError("Agent not found")
 	}
 
 	// Merge @mentioned items into knowledge_base_ids and knowledge_ids
@@ -696,6 +704,15 @@ func (h *Handler) resolveAgent(
 			return agent, 0, false
 		}
 		ownErr = err
+		// A local agent the caller may not use is not the same as a missing
+		// one. Never fall through to an organization share that happens to
+		// carry the same ID: the caller explicitly selected a hidden agent,
+		// and a share of another workspace's agent is a different agent.
+		if stderrors.Is(err, service.ErrAgentUseDenied) {
+			logger.Warnf(ctx, "Agent use denied for agent ID: %s; refusing to resolve a shared agent",
+				secutils.SanitizeForLog(agentID))
+			return nil, 0, false
+		}
 	}
 
 	var shareErr error

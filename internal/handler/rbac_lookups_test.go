@@ -113,11 +113,45 @@ func TestKBCreatorLookup_MissingTenantContext(t *testing.T) {
 // stubAgentService mirrors stubKBService for the agent lookup tests.
 type stubAgentService struct {
 	interfaces.CustomAgentService
-	get func(ctx context.Context, id string) (*types.CustomAgent, error)
+	get       func(ctx context.Context, id string) (*types.CustomAgent, error)
+	authoring func(ctx context.Context, id string) (*types.CustomAgent, error)
 }
 
 func (s *stubAgentService) GetAgentByID(ctx context.Context, id string) (*types.CustomAgent, error) {
 	return s.get(ctx, id)
+}
+
+func (s *stubAgentService) GetAgentByIDForAuthoring(ctx context.Context, id string) (*types.CustomAgent, error) {
+	if s.authoring != nil {
+		return s.authoring(ctx, id)
+	}
+	return s.get(ctx, id)
+}
+
+// Authoring permission is "creator OR Admin+", independent of who may use the
+// agent. Reading through the usage-filtered lookup made a restricted agent
+// look missing, which let RequireOwnershipOrRole pass a non-creator through to
+// DELETE (the handler deletes without re-checking ownership).
+func TestAgentCreatorLookup_UsesAuthoringLookupWithoutUsageFilter(t *testing.T) {
+	h := &CustomAgentHandler{service: &stubAgentService{
+		get: func(_ context.Context, _ string) (*types.CustomAgent, error) {
+			t.Fatal("AgentCreatorLookup must not apply the usage allowlist")
+			return nil, nil
+		},
+		authoring: func(_ context.Context, _ string) (*types.CustomAgent, error) {
+			return &types.CustomAgent{
+				ID: "restricted", TenantID: 1, CreatedBy: "creator",
+				UseAccess: &types.AgentUseAccess{Mode: "restricted"},
+			}, nil
+		},
+	}}
+	creator, err := h.AgentCreatorLookup(newKBLookupCtx(t, 1, "restricted"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if creator != "creator" {
+		t.Fatalf("creator = %q, want %q", creator, "creator")
+	}
 }
 
 func TestAgentCreatorLookup_BuiltinIsTenantOwned(t *testing.T) {

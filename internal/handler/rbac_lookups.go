@@ -60,9 +60,16 @@ func (h *KnowledgeBaseHandler) KBCreatorLookupFromKbIDParam(c *gin.Context) (str
 // ("", nil) and let the role check decide. The same holds for legacy
 // rows whose CreatedBy was never populated.
 //
-// The underlying GetAgentByID already scopes to the caller's tenant,
-// but we keep an explicit defence-in-depth check here in case future
-// refactors loosen the service-layer scope.
+// The underlying lookup already scopes to the caller's tenant, but we
+// keep an explicit defence-in-depth check here in case future refactors
+// loosen the service-layer scope.
+//
+// It must NOT apply the agent's usage allowlist: authoring permission is
+// "creator OR Admin+", independent of who may use the agent. Applying the
+// allowlist here made a restricted agent look missing (ErrResourceNotFound),
+// which RequireOwnershipOrRole treats as "let the handler decide" — that let
+// any tenant member through the guard on DELETE (the handler deletes without
+// re-checking ownership) and locked the creator out of editing their agent.
 func (h *CustomAgentHandler) AgentCreatorLookup(c *gin.Context) (string, error) {
 	id := c.Param("id")
 	if id == "" {
@@ -73,9 +80,9 @@ func (h *CustomAgentHandler) AgentCreatorLookup(c *gin.Context) (string, error) 
 	if !ok {
 		return "", errors.New("workspace context missing")
 	}
-	agent, err := h.service.GetAgentByID(ctx, id)
+	agent, err := h.service.GetAgentByIDForAuthoring(ctx, id)
 	if err != nil {
-		if errors.Is(err, service.ErrAgentNotFound) ||
+		if service.IsAgentNotFound(err) ||
 			errors.Is(err, apprepo.ErrCustomAgentNotFound) {
 			return "", middleware.ErrResourceNotFound
 		}

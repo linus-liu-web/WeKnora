@@ -30,6 +30,10 @@ func (s *savingAgentService) GetAgentByID(context.Context, string) (*types.Custo
 	return s.stored, s.lookupErr
 }
 
+func (s *savingAgentService) GetAgentByIDForAuthoring(context.Context, string) (*types.CustomAgent, error) {
+	return s.stored, s.lookupErr
+}
+
 func (s *savingAgentService) CreateAgent(_ context.Context, agent *types.CustomAgent) (*types.CustomAgent, error) {
 	s.saved = agent
 	return agent, nil
