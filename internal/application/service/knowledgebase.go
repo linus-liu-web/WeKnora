@@ -13,6 +13,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/datasource"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/storageallowlist"
@@ -59,7 +60,10 @@ type knowledgeBaseService struct {
 	// copied (design §2.3). Wired by the container; a nil cloner fails the
 	// snapshot closed instead of producing a copy nobody (not even the
 	// members) can read.
-	kbMemberCloner  interfaces.KBMemberSnapshotter
+	kbMemberCloner interfaces.KBMemberSnapshotter
+	// documentACL scopes document counts to the caller's readable documents.
+	// Nil keeps pre-ACL behaviour for lite/unit tests.
+	documentACL     documentaclnative.DocumentScopeResolver
 	modelService    interfaces.ModelService
 	retrieveEngine  interfaces.RetrieveEngineRegistry
 	ownership       retriever.TenantStoreOwnership
@@ -102,8 +106,9 @@ func NewKnowledgeBaseService(repo interfaces.KnowledgeBaseRepository,
 	wikiRepo interfaces.WikiPageRepository,
 	kbMemberService access.KBMemberLookup,
 	kbMemberCloner interfaces.KBMemberSnapshotter,
+	documentACL *documentaclnative.RetrievalAccess,
 ) interfaces.KnowledgeBaseService {
-	return &knowledgeBaseService{
+	svc := &knowledgeBaseService{
 		repo:            repo,
 		kgRepo:          kgRepo,
 		chunkRepo:       chunkRepo,
@@ -128,6 +133,10 @@ func NewKnowledgeBaseService(repo interfaces.KnowledgeBaseRepository,
 		kbMemberService: kbMemberService,
 		kbMemberCloner:  kbMemberCloner,
 	}
+	if documentACL != nil {
+		svc.documentACL = documentACL
+	}
+	return svc
 }
 
 // GetRepository gets the knowledge base repository
@@ -427,7 +436,7 @@ func (s *knowledgeBaseService) ListKnowledgeBases(ctx context.Context) ([]*types
 		// Get knowledge count
 		switch kb.Type {
 		case types.KnowledgeBaseTypeDocument:
-			knowledgeCount, err := s.kgRepo.CountKnowledgeByKnowledgeBaseID(ctx, tenantID, kb.ID)
+			knowledgeCount, err := s.countReadableKnowledge(ctx, tenantID, kb.ID)
 			if err != nil {
 				logger.Warnf(ctx, "Failed to get knowledge count for knowledge base %s: %v", kb.ID, err)
 			} else {
@@ -486,7 +495,7 @@ func (s *knowledgeBaseService) ListKnowledgeBasesByTenantID(ctx context.Context,
 		kb.EnsureDefaults()
 		switch kb.Type {
 		case types.KnowledgeBaseTypeDocument:
-			if cnt, err := s.kgRepo.CountKnowledgeByKnowledgeBaseID(ctx, tenantID, kb.ID); err == nil {
+			if cnt, err := s.countReadableKnowledge(ctx, tenantID, kb.ID); err == nil {
 				kb.KnowledgeCount = cnt
 			}
 		case types.KnowledgeBaseTypeFAQ:
@@ -522,6 +531,20 @@ func (s *knowledgeBaseService) FilterReadableKnowledgeBases(
 	return access.FilterReadableKnowledgeBases(ctx, tenantID, kbs, s.kbMemberService)
 }
 
+// countReadableKnowledge returns the number of documents in a document KB the
+// caller may read. With document ACL wired it uses the same explicit allowlist
+// as retrieval; lite/internal contexts without a resolvable caller keep the
+// native count.
+func (s *knowledgeBaseService) countReadableKnowledge(ctx context.Context, tenantID uint64, kbID string) (int64, error) {
+	scope, err := resolveDocumentScope(ctx, s.documentACL, kbID)
+	if err != nil {
+		logger.Debugf(ctx, "countReadableKnowledge: document scope unavailable for KB %s: %v", kbID, err)
+	} else if scope.enforced {
+		return int64(len(scope.allowed)), nil
+	}
+	return s.kgRepo.CountKnowledgeByKnowledgeBaseID(ctx, tenantID, kbID)
+}
+
 // FillKnowledgeBaseCounts fills KnowledgeCount, ChunkCount, IsProcessing, ProcessingCount for the given KB using kb.TenantID.
 func (s *knowledgeBaseService) FillKnowledgeBaseCounts(ctx context.Context, kb *types.KnowledgeBase) error {
 	if kb == nil {
@@ -531,7 +554,7 @@ func (s *knowledgeBaseService) FillKnowledgeBaseCounts(ctx context.Context, kb *
 	kb.EnsureDefaults()
 	switch kb.Type {
 	case types.KnowledgeBaseTypeDocument:
-		if cnt, err := s.kgRepo.CountKnowledgeByKnowledgeBaseID(ctx, tenantID, kb.ID); err == nil {
+		if cnt, err := s.countReadableKnowledge(ctx, tenantID, kb.ID); err == nil {
 			kb.KnowledgeCount = cnt
 		}
 	case types.KnowledgeBaseTypeFAQ:

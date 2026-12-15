@@ -28,6 +28,11 @@ type documentLocator interface {
 	LocateDocument(context.Context, string) (string, error)
 }
 
+// DocumentScopeResolver returns the explicit visible document IDs within one knowledge base.
+type DocumentScopeResolver interface {
+	Scope(context.Context, string) ([]string, error)
+}
+
 // RetrievalAccess combines native knowledge base permissions with the caller's document ACL.
 type RetrievalAccess struct {
 	native  ResourceResolver

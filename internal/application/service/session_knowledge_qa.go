@@ -1236,9 +1236,17 @@ func (s *sessionService) buildKBDocumentListing(ctx context.Context, chatManage 
 			logger.Warnf(ctx, "buildKBDocumentListing: failed to list knowledge for KB %s: %v", kbID, err)
 			continue
 		}
+		scope, scopeErr := resolveDocumentScope(ctx, s.documentACL, kbID)
+		if scopeErr != nil {
+			logger.Warnf(ctx, "buildKBDocumentListing: failed to resolve document scope for KB %s: %v", kbID, scopeErr)
+			continue
+		}
 		for _, k := range knowledges {
 			if total >= maxDocuments {
 				break
+			}
+			if !scope.allows(k.ID) {
+				continue
 			}
 			if k.EnableStatus != "enabled" {
 				continue

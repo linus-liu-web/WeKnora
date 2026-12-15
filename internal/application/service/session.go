@@ -11,6 +11,7 @@ import (
 	chatpipeline "github.com/Tencent/WeKnora/internal/application/service/chat_pipeline"
 	"github.com/Tencent/WeKnora/internal/application/service/sandboxalloc"
 	"github.com/Tencent/WeKnora/internal/config"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -161,6 +162,9 @@ type sessionService struct {
 	// target helpers. Wired by the container; nil keeps pre-ACL behaviour for
 	// unit tests (see access.loadKBACL).
 	kbMemberService access.KBMemberLookup
+	// documentACL scopes the fallback KB document listing to the caller's
+	// readable documents. Nil keeps pre-ACL behaviour for lite/unit tests.
+	documentACL     documentaclnative.DocumentScopeResolver
 	suggestionRepo  interfaces.MessageSuggestionRepository
 	sandboxMgr      sandbox.Manager // Default sandbox backend; used to reclaim per-session MicroVMs on delete
 	sandboxResolver sandbox.TenantSandboxResolver
@@ -216,8 +220,9 @@ func NewSessionService(cfg *config.Config,
 	busyGate *SessionBusyGate,
 	backgroundWork *BackgroundWork,
 	kbMemberService access.KBMemberLookup,
+	documentACL *documentaclnative.RetrievalAccess,
 ) interfaces.SessionService {
-	return &sessionService{
+	svc := &sessionService{
 		cfg:                   cfg,
 		sessionRepo:           sessionRepo,
 		messageRepo:           messageRepo,
@@ -246,6 +251,10 @@ func NewSessionService(cfg *config.Config,
 		background:            backgroundWork,
 		kbMemberService:       kbMemberService,
 	}
+	if documentACL != nil {
+		svc.documentACL = documentACL
+	}
+	return svc
 }
 
 // CreateSession creates a new conversation session
