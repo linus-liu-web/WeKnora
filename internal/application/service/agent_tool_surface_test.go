@@ -26,8 +26,21 @@ func (s *toolSurfaceKBService) GetKnowledgeBasesByIDsOnly(
 	return []*types.KnowledgeBase{s.kb}, nil
 }
 
+type toolSurfaceDerivedChecker struct{}
+
+func (toolSurfaceDerivedChecker) CheckDerived(context.Context, string) (bool, error) {
+	return true, nil
+}
+
+type toolSurfaceDenyDerived struct{}
+
+func (toolSurfaceDenyDerived) CheckDerived(context.Context, string) (bool, error) {
+	return false, nil
+}
+
 func newToolSurfaceService(kb *types.KnowledgeBase) *agentService {
 	return &agentService{
+		derivedChecker:       toolSurfaceDerivedChecker{},
 		knowledgeBaseService: &toolSurfaceKBService{fakeAgentKnowledgeBaseService{kb: kb}},
 		knowledgeService:     &fakeAgentKnowledgeService{},
 	}
@@ -145,9 +158,14 @@ func TestRegisterToolsCombinesOnlyResolvedTargets(t *testing.T) {
 	wiki.IndexingStrategy.WikiEnabled = true
 	text := &types.KnowledgeBase{ID: "text"}
 	text.IndexingStrategy.KeywordEnabled = true
-	svc := &agentService{knowledgeBaseService: &countingAgentKnowledgeBaseService{
-		kbs: map[string]*types.KnowledgeBase{graph.ID: graph, wiki.ID: wiki, text.ID: text},
-	}}
+	// Graph and Wiki capabilities are only offered when their derived surfaces
+	// are authorized; grant them here so the test isolates target resolution.
+	svc := &agentService{
+		derivedChecker: toolSurfaceDerivedChecker{},
+		knowledgeBaseService: &countingAgentKnowledgeBaseService{
+			kbs: map[string]*types.KnowledgeBase{graph.ID: graph, wiki.ID: wiki, text.ID: text},
+		},
+	}
 	cfg := &types.AgentConfig{
 		AllowedTools: []string{
 			tools.ToolQueryKnowledgeGraph, tools.ToolSearchKnowledge, tools.ToolWikiReadPage,
@@ -168,6 +186,39 @@ func TestRegisterToolsCombinesOnlyResolvedTargets(t *testing.T) {
 	require.ElementsMatch(t, []string{
 		tools.ToolQueryKnowledgeGraph, tools.ToolWikiReadPage, tools.ToolReadDocument,
 	}, registry.ListTools())
+}
+
+// Graph and Wiki tools expose derived content, so a document-ACL denial has
+// to remove those capabilities while native document retrieval stays usable.
+func TestRegisterToolsKeepsNativeCapabilitiesWhenDerivedDenied(t *testing.T) {
+	graph := &types.KnowledgeBase{ID: "graph", ExtractConfig: &types.ExtractConfig{Enabled: true}}
+	graph.IndexingStrategy.GraphEnabled = true
+	wiki := &types.KnowledgeBase{ID: "wiki"}
+	wiki.IndexingStrategy.WikiEnabled = true
+	text := &types.KnowledgeBase{ID: "text"}
+	text.IndexingStrategy.KeywordEnabled = true
+	svc := &agentService{
+		derivedChecker: toolSurfaceDenyDerived{},
+		knowledgeBaseService: &countingAgentKnowledgeBaseService{
+			kbs: map[string]*types.KnowledgeBase{graph.ID: graph, wiki.ID: wiki, text.ID: text},
+		},
+		knowledgeService: &fakeAgentKnowledgeService{},
+		chunkService:     &chunkService{},
+	}
+	cfg := &types.AgentConfig{
+		AllowedTools: []string{
+			tools.ToolQueryKnowledgeGraph, tools.ToolSearchKnowledge,
+			tools.ToolWikiReadPage, tools.ToolReadDocument,
+		},
+		SearchTargets: types.SearchTargets{
+			{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: graph.ID},
+			{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: wiki.ID},
+			{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: text.ID},
+		},
+	}
+	registry := tools.NewToolRegistry()
+	require.NoError(t, svc.registerTools(t.Context(), registry, cfg, nil, nil, "s", nil))
+	require.ElementsMatch(t, []string{tools.ToolSearchKnowledge, tools.ToolReadDocument}, registry.ListTools())
 }
 
 func TestRegisterToolsWithoutUsableTargets(t *testing.T) {
