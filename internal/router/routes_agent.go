@@ -9,6 +9,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/embedpolicy"
 	"github.com/Tencent/WeKnora/internal/handler"
 	"github.com/Tencent/WeKnora/internal/middleware"
@@ -243,6 +244,25 @@ func RegisterEmbedPublicRoutes(
 	kbMembers access.KBMemberLookup,
 	resourceCatalogs ...interfaces.ResourceCatalog,
 ) {
+	registerEmbedPublicRoutesWithACL(
+		r,
+		embedHandler,
+		embedService,
+		tenantService,
+		redisClient,
+		fileService,
+		storageResolver,
+		kbMembers,
+		nil,
+		resourceCatalogs...)
+}
+
+func registerEmbedPublicRoutesWithACL(r *gin.Engine, embedHandler *handler.EmbedChannelHandler,
+	embedService interfaces.EmbedChannelService, tenantService interfaces.TenantService, redisClient *redis.Client,
+	fileService interfaces.FileService, storageResolver interfaces.StorageBackendResolver,
+	kbMembers access.KBMemberLookup, documentACL *documentaclnative.DocumentFileAccess,
+	resourceCatalogs ...interfaces.ResourceCatalog,
+) {
 	if embedHandler == nil || embedService == nil {
 		return
 	}
@@ -254,7 +274,11 @@ func RegisterEmbedPublicRoutes(
 		embed.POST("/exchange", embedHandler.ExchangeEmbedSession)
 		embed.GET("/config", embedHandler.GetEmbedConfig)
 		embed.GET("/suggested-questions", embedHandler.GetEmbedSuggestedQuestions)
-		embed.GET("/chunks/:chunk_id", embedHandler.GetEmbedChunk)
+		getChunk := embedHandler.GetEmbedChunk
+		if documentACL != nil {
+			getChunk = embedHandler.EmbedChunkWithACL(documentACL.CheckInheritedDocument)
+		}
+		embed.GET("/chunks/:chunk_id", getChunk)
 		embed.GET("/sessions", embedHandler.ListEmbedSessions)
 		embed.POST("/sessions", embedHandler.CreateEmbedSession)
 		embed.DELETE("/sessions/:session_id", embedHandler.EmbedDeleteSession)
@@ -276,8 +300,10 @@ func RegisterEmbedPublicRoutes(
 		// only proves the publish token; the handler additionally requires the
 		// object to be a live knowledge document of a KB this channel's agent
 		// can retrieve from, and marks the response private.
-		embed.GET("/files", newEmbedFileServeHandler(
-			embedService, fileService, storageResolver, kbMembers, resourceCatalogs...))
+		embed.GET(
+			"/files",
+			newEmbedFileServeHandler(embedService, fileService, storageResolver, kbMembers, documentACL, resourceCatalogs...),
+		)
 	}
 }
 

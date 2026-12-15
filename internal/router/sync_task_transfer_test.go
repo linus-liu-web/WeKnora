@@ -14,6 +14,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/service"
 	filesvc "github.com/Tencent/WeKnora/internal/application/service/file"
 	"github.com/Tencent/WeKnora/internal/config"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/handler"
 	"github.com/Tencent/WeKnora/internal/middleware"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -82,7 +83,9 @@ func newLiteTransferHarness(t *testing.T) *liteTransferHarness {
 		localFiles, nil, nil, nil, syncExec, nil, nil, nil, nil,
 		nil, // redisClient == nil
 		nil, nil, nil, nil, nil, nil, nil,
-		nil)
+		nil, // kbMemberService
+		nil, // document file authorization
+	)
 	require.NoError(t, err)
 
 	syncExec.RegisterHandler(types.TypeKBClone, kgService.ProcessKBClone)
@@ -109,6 +112,7 @@ func newLiteTransferHarness(t *testing.T) *liteTransferHarness {
 	})
 
 	guards := &rbacGuards{cfg: cfg}
+	guards.documentACL = documentaclnative.NewDocumentGuard(nil, nil, reparseAllowDocumentACL{})
 	v1 := r.Group("/api/v1")
 	RegisterKnowledgeBaseRoutes(v1, kbHandler, guards)
 	RegisterKnowledgeRoutes(v1, kgHandler, guards)

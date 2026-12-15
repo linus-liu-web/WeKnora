@@ -111,7 +111,7 @@ func embedFilesEngine(
 			},
 		})
 		c.Request = c.Request.WithContext(ctx)
-		newEmbedFileServeHandler(embedSvc, nil, nil, kbMembers, catalog)(c)
+		newEmbedFileServeHandler(embedSvc, nil, nil, kbMembers, nil, catalog)(c)
 	})
 	return engine
 }
